@@ -26,7 +26,21 @@ You can now create a branch in your forked version and start writing code for ad
 
 ## Add your module
 
-The only file you need to change is under **src > app.js**
+Existing widgets are in **src/app.ts**. Additional API workflows are in
+**src/apiWidgets.ts**, using the same `addModule` helper.
+
+Widgets are grouped into collapsible top-level namespace sections. Legacy names
+are mapped to their modern namespaces; use `namespace` on a module configuration
+to override its group. Filtering opens matching sections and restores their
+previous open/closed state when the filter is cleared.
+
+Use `description` for prerequisites and workflow instructions, and `isSupported`
+for a capability's support probe. APIs absent from the bundled TeamsJS 2.36 SDK
+(context-change notifications, mouse relay, and shortcut relay) remain visible
+with an upgrade explanation and a disabled button. They are enabled automatically
+when a future SDK upgrade supplies those APIs. No SDK upgrade is required for the
+other new widgets; host flags, permissions, and first-party restrictions still
+apply.
 
 Just add a code block identical to the one shown below
 

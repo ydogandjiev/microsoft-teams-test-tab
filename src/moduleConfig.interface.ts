@@ -1,5 +1,9 @@
 export interface moduleConfig {
     name: string;
+    namespace?: string;
+    description?: string;
+    isSupported?: () => boolean;
+    unavailableReason?: string;
     inputs?: any[];
     hasOutput?: boolean;
     action?: Function;

@@ -12,6 +12,7 @@ import {
 } from "./utils";
 import * as microsoftTeams from "@microsoft/teams-js";
 import { initializeTheme, registerThemeChangeHandler } from "./theme";
+import { initializeApiWidgets } from "./apiWidgets";
 
 
 
@@ -121,18 +122,25 @@ const registerAppCachingHandlers = () => {
 const beforeUnloadHandler = (
   readyToUnload: () => void
 ) => {
-  microsoftTeams.app.getContext()
-  .then(context => {
-    localStorage.setItem(LocalStorageContextKey, JSON.stringify(context));
-    if (appCacheMode === 'ReloadOnUnload') {
-      console.log(`>>>>> Test tab app reloading page during unload state.`);
-      localStorage.setItem(LocalStorageUnloadKey, 'true');
-      window.location.reload();
-    } else {
+  prepareForUnload()
+  .then(() => {
+    if (appCacheMode !== 'ReloadOnUnload') {
       readyToUnload();
     }
   });
   return true;
+};
+
+const prepareForUnload = async () => {
+  const context = await microsoftTeams.app.getContext();
+  localStorage.setItem(LocalStorageContextKey, JSON.stringify(context));
+  if (appCacheMode === 'ReloadOnUnload') {
+    console.log(`>>>>> Test tab app reloading page during unload state.`);
+    localStorage.setItem(LocalStorageUnloadKey, 'true');
+    window.location.reload();
+    // The reloaded page sends readyToUnload; do not let the lifecycle API acknowledge it early.
+    await new Promise<void>(() => {});
+  }
 };
 
 const loadHandler = (
@@ -183,6 +191,10 @@ const initializeAppModules = () => {
   initialieCacheToggleButton();
   initializeDownloadLinks();
   outputTabRenderedLocation(microsoftTeams.getContext);
+  initializeApiWidgets({
+    beforeSuspend: prepareForUnload,
+    onResume: (context) => loadHandler({ entityId: context.entityId, contentUrl: context.contentUrl.href }),
+  });
 
   addModule({
     name: "hasStorageAccess",

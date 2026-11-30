@@ -94,7 +94,8 @@ body {
 
 .pageHeader,
 .searchContainer,
-.moduleContainer {
+.moduleContainer,
+.widgetSections {
   max-width: 1600px;
   margin-inline: auto;
 }
@@ -210,6 +211,51 @@ h1 {
 
 .moduleContainer + .moduleContainer {
   margin-top: 18px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.namespaceSection {
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.namespaceSection > summary {
+  padding: 16px 20px;
+  color: var(--accent);
+  font: 600 15px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.widgetCount {
+  margin-left: 12px;
+  color: var(--muted);
+  font: 400 12px/1.5 "Segoe UI", sans-serif;
+}
+
+.namespaceSection > .moduleContainer {
+  padding: 0 16px 16px;
+}
+
+.widgetDescription,
+.widgetSupport {
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.widgetSupport button {
+  display: block;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .moduleContainer > * {
@@ -342,7 +388,7 @@ button:hover {
   background: var(--accent-hover);
 }
 
-:is(input, textarea, select, button, a):focus-visible {
+:is(input, textarea, select, button, a, summary):focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
 }

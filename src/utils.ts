@@ -9,7 +9,149 @@ type CacheMode = "ReloadOnUnload" | "Normal";
 export let appCacheMode: CacheMode = "Normal";
 
 export let container = document.createElement("div");
-container.classList.add("moduleContainer");
+container.classList.add("widgetSections");
+
+const sections = new Map<string, {
+  element: HTMLDetailsElement;
+  grid: HTMLDivElement;
+  count: HTMLSpanElement;
+  openBeforeFilter: boolean;
+}>();
+let filtering = false;
+
+const legacyNamespaces: Record<string, string> = {
+  getContext: "app",
+  registerOnThemeChangeHandler: "app",
+  registerUserSettingsChangeHandler: "app",
+  getTabInstances: "pages",
+  getMRUTabInstances: "pages",
+  navigateCrossDomain: "pages",
+  registerChangeSettingsHandler: "pages",
+  registerAppButtonClickHandler: "pages",
+  registerAppButtonHoverEnterHandler: "pages",
+  registerAppButtonHoverLeaveHandler: "pages",
+  shareDeepLink: "pages",
+  executeDeepLink: "app",
+  navigateToApp: "pages",
+  authentication_externalBrowser: "authentication",
+  "downloadFile ShowNotificationOnly": "files",
+  enablePrintCapability: "teamsCore",
+  openFilePreview: "files",
+  getChatMembers: "conversations",
+  getUserJoinedTeams: "teams",
+  readyToUnload: "app",
+  "add states": "pages",
+  registerBackButtonHandler: "pages",
+  navigateBack: "pages",
+  returnFocus: "pages",
+  captureImage: "media",
+  selectMedia: "media",
+  getMedia: "media",
+  viewImagesWithId: "media",
+  viewImagesWithUrls: "media",
+  getLocation: "geoLocation",
+  showLocation: "geoLocation",
+  getIncomingClientAudioState: "meeting",
+  toggleIncomingClientAudio: "meeting",
+  setFrameContext: "pages",
+  navigateToTab: "pages",
+  closeStageView: "stageView",
+  setNavBarMenu: "menus",
+  sendCustomMessage: "SDK messaging",
+};
+
+function getNamespace(name: string): string {
+  if (legacyNamespaces[name]) {
+    return legacyNamespaces[name];
+  }
+  if (name.startsWith("settings.")) {
+    return "pages";
+  }
+  if (name.startsWith("task.") || name.includes("Window") || name.includes("parent message")) {
+    return "tasks";
+  }
+  if (name.startsWith("ExternalAppAuthentication.")) {
+    return name.endsWith("ForCEA") ? "externalAppAuthenticationForCEA" : "externalAppAuthentication";
+  }
+  if (name.startsWith("ExternalAppCardActions.")) {
+    return name.endsWith("ForCEA") ? "externalAppCardActionsForCEA"
+      : name.endsWith("ForDA") ? "externalAppCardActionsForDA" : "externalAppCardActions";
+  }
+  return name.includes(".") ? name.split(".")[0] : "Browser and page";
+}
+
+function getSection(namespace: string) {
+  let section = sections.get(namespace);
+  if (!section) {
+    const element = document.createElement("details");
+    element.classList.add("namespaceSection");
+    element.dataset.namespace = namespace;
+    element.open = namespace === "app";
+    const summary = document.createElement("summary");
+    const title = document.createElement("span");
+    title.textContent = namespace;
+    const count = document.createElement("span");
+    count.classList.add("widgetCount");
+    summary.appendChild(title);
+    summary.appendChild(count);
+    element.appendChild(summary);
+    const grid = document.createElement("div");
+    grid.classList.add("moduleContainer");
+    element.appendChild(grid);
+    const next = Array.from(container.children).find(
+      (child: HTMLElement) => child.dataset.namespace.localeCompare(namespace) > 0
+    );
+    container.insertBefore(element, next || null);
+    section = { element, grid, count, openBeforeFilter: element.open };
+    sections.set(namespace, section);
+  }
+  return section;
+}
+
+function appendWidget(element: HTMLElement, name: string, namespace: string) {
+  element.dataset.widgetName = name;
+  const section = getSection(namespace);
+  section.grid.appendChild(element);
+  section.count.textContent = `${section.grid.children.length} widgets`;
+  if (filtering) {
+    const searchInput = document.getElementById("searchInput") as HTMLInputElement;
+    filterWidgets(searchInput.value);
+  }
+}
+
+function filterWidgets(query: string) {
+  const search = query.trim().toLowerCase();
+  sections.forEach((section, namespace) => {
+    if (search && !filtering) {
+      section.openBeforeFilter = section.element.open;
+    }
+    let visible = 0;
+    Array.from(section.grid.children).forEach((widget: HTMLElement) => {
+      widget.hidden = !namespace.toLowerCase().includes(search) &&
+        !widget.dataset.widgetName.toLowerCase().includes(search);
+      if (!widget.hidden) {
+        visible++;
+      }
+    });
+    section.element.hidden = visible === 0;
+    section.count.textContent = search
+      ? `${visible} / ${section.grid.children.length} widgets`
+      : `${section.grid.children.length} widgets`;
+    if (search) {
+      section.element.open = visible > 0;
+    } else if (filtering) {
+      section.element.open = section.openBeforeFilter;
+    }
+  });
+  filtering = !!search;
+}
+
+function formatOutput(result: unknown): string {
+  if (result instanceof Error) {
+    return JSON.stringify({ ...result, name: result.name, message: result.message }, null, 2);
+  }
+  return typeof result === "string" ? result : JSON.stringify(result, null, 2);
+}
 
 export function addModule(config: moduleConfig) {
   var element = document.createElement("div");
@@ -21,6 +163,42 @@ export function addModule(config: moduleConfig) {
   element.appendChild(button);
   element.appendChild(document.createElement("br"));
 
+  if (config.description) {
+    const description = document.createElement("p");
+    description.classList.add("widgetDescription");
+    description.textContent = config.description;
+    element.appendChild(description);
+  }
+
+  let supportStatus: HTMLSpanElement;
+  if (config.isSupported || config.unavailableReason) {
+    const support = document.createElement("div");
+    support.classList.add("widgetSupport");
+    supportStatus = document.createElement("span");
+    supportStatus.setAttribute("role", "status");
+    supportStatus.textContent = config.unavailableReason || "Support not checked";
+    support.appendChild(supportStatus);
+    if (config.unavailableReason) {
+      button.disabled = true;
+      button.title = config.unavailableReason;
+    } else {
+      const checkSupport = createButton({
+        displayName: "Check support",
+        id: `support-${config.name}`,
+        ariaLabel: `Check support for ${config.name}`,
+        onClick: () => {
+          try {
+            supportStatus.textContent = config.isSupported() ? "Supported" : "Not supported by this host";
+          } catch (error) {
+            supportStatus.textContent = formatOutput(error);
+          }
+        },
+      });
+      support.appendChild(checkSupport);
+    }
+    element.appendChild(support);
+  }
+
   if (config.inputs) {
     element.appendChild(document.createElement("br"));
     for (var i = 0; i < config.inputs.length; i++) {
@@ -31,7 +209,7 @@ export function addModule(config: moduleConfig) {
       element.appendChild(document.createElement("br"));
       let input;
       let valueGetter;
-      const defaultInputValue = (config.inputs[i].defaultValue) ? config.inputs[i].defaultValue : null;
+      const defaultInputValue = config.inputs[i].defaultValue;
       switch (config.inputs[i].type) {
         case "string":
           input = document.createElement("input");
@@ -53,20 +231,22 @@ export function addModule(config: moduleConfig) {
           input = document.createElement("textarea");
           valueGetter = function() {
             input.style.backgroundColor = "";
+            input.setCustomValidity("");
             try {
               return JSON.parse(input.value);
             } catch (e) {
               input.style.backgroundColor = "var(--invalid-background)";
-              if (defaultInputValue) {
-                input.value = defaultInputValue;
-              }
-
+              input.setCustomValidity("Enter valid JSON before running this widget.");
+              input.reportValidity();
               return null;
             }
           };
           break;
       }
 
+      if (defaultInputValue !== undefined && config.inputs[i].type !== "boolean") {
+        input.value = defaultInputValue;
+      }
       config.inputs[i].valueGetter = valueGetter;
       input.setAttribute("aria-label", "input-" + config.name);
       input.id = "input-" + config.name + "-" + i;
@@ -171,7 +351,7 @@ export function addModule(config: moduleConfig) {
     element.appendChild(getMediaImage);
   }
 
-  container.appendChild(element);
+  appendWidget(element, config.name, config.namespace || getNamespace(config.name));
 
   button.addEventListener("click", async () => {
     const delayInput = document.getElementById("apiDelayInput");
@@ -271,55 +451,61 @@ export function addModule(config: moduleConfig) {
       });
   }
 
-    if (config.hasOutput) {
-      args.push(function(result) {
-        if (typeof result !== "string") {
-          result = JSON.stringify(result);
-        }
-
-        textarea.value = result;
-        ["copy", "view"].forEach((buttonType) => {
-          const button = document.getElementById(`button-${buttonType}-${config.name}`);
-          if (result) {
-            if (button) {
-              button.style.display = "inline";
-            } else {
-              const newButton = createButton({
-                displayName: buttonType, 
-                id: `${buttonType}-${config.name}`, 
-                ariaLabel: `${buttonType} ${config.name}`, 
-                className: `${buttonType}-button`,
-                onClick: buttonType === "copy" ? copyText(config.name) : viewJson(config.name)
-              });
-              const outputHeader = document.getElementById(`outputHeader-${config.name}`);
-              outputHeader && outputHeader.appendChild(newButton);
-            }
-          } else if (button) {
-            button.style.display = "none";
+    const output = (result: unknown) => {
+      const text = formatOutput(result);
+      if (!textarea) {
+        return;
+      }
+      textarea.value = text;
+      ["copy", "view"].forEach((buttonType) => {
+        const button = document.getElementById(`button-${buttonType}-${config.name}`);
+        if (text) {
+          if (button) {
+            button.style.display = "inline";
+          } else {
+            const newButton = createButton({
+              displayName: buttonType,
+              id: `${buttonType}-${config.name}`,
+              ariaLabel: `${buttonType} ${config.name}`,
+              className: `${buttonType}-button`,
+              onClick: buttonType === "copy" ? copyText(config.name) : viewJson(config.name)
+            });
+            const outputHeader = document.getElementById(`outputHeader-${config.name}`);
+            outputHeader && outputHeader.appendChild(newButton);
           }
-        });
+        } else if (button) {
+          button.style.display = "none";
+        }
       });
+    };
+    if (config.hasOutput) {
+      args.push(output);
     }
 
     if (delaySeconds > 0) {
       await new Promise<void>((resolve) => setTimeout(resolve, delaySeconds * 1000));
     }
 
-    if(config.onClick) {
-      textarea.value = await config.onClick.apply(null, args);
-    }
-    if(config.action)
-    config.action.apply(null, args);
-
-  });
-
-  var searchInput = document.getElementById("searchInput") as HTMLInputElement;
-  searchInput && searchInput.addEventListener("input", function() {
-    // Show element if it matches search text or searchBox is empty
-    if (searchInput.value === "" || config.name.toLowerCase().indexOf(searchInput.value.toLowerCase()) !== -1) {
-      element.style.display = "block";
-    } else {
-      element.style.display = "none";
+    try {
+      if (config.unavailableReason) {
+        throw new Error(config.unavailableReason);
+      }
+      if (config.isSupported) {
+        const supported = config.isSupported();
+        supportStatus.textContent = supported ? "Supported" : "Not supported by this host";
+        if (!supported) {
+          throw new Error(`${config.name} is not supported by this host.`);
+        }
+      }
+      if (config.onClick) {
+        output(await config.onClick.apply(null, args));
+      }
+      if (config.action) {
+        await config.action.apply(null, args);
+      }
+    } catch (error) {
+      console.error(`microsoft-teams-test-tab:${config.name}:`, error);
+      output(error);
     }
   });
 }
@@ -422,21 +608,18 @@ export function downloadHandler() {
 }
 
 export function filterHandler() {
-  var searchInput = document.getElementById('searchInput') as HTMLInputElement;
-  var sectionTitle = document.getElementsByClassName('sectionTitle');
-
-  searchInput && searchInput.addEventListener('input', function() {
-    var searchText = searchInput.value.toLowerCase();
-
-    for (var i = 0; i < sectionTitle.length; i++) {
-      var title = sectionTitle[i].textContent.toLowerCase();
-      if (title.indexOf(searchText) === -1) {
-        sectionTitle[i].parentElement.style.display = 'none';
-      } else {
-        sectionTitle[i].parentElement.style.display = 'block';
-      }
-    }
+  document.querySelectorAll("body > .moduleContainer").forEach((grid) => {
+    Array.from(grid.children).forEach((widget: HTMLElement) => {
+      const title = widget.querySelector(".sectionTitle");
+      appendWidget(widget, title?.textContent || "Page controls", "Browser and page");
+    });
+    grid.remove();
   });
+  const searchInput = document.getElementById("searchInput") as HTMLInputElement;
+  if (searchInput) {
+    searchInput.addEventListener("input", () => filterWidgets(searchInput.value));
+    filterWidgets(searchInput.value);
+  }
 }
 
 export function initializeNavigation(searchParams: URLSearchParams) {
@@ -586,7 +769,7 @@ function addPageSection(content: string) {
   title.classList.add("sectionTitle");
   title.textContent = content;
   element.appendChild(title);
-  container.prepend(element);
+  appendWidget(element, content, "app");
 }
 
 function createButton(buttonProps:IButtonProps) {
