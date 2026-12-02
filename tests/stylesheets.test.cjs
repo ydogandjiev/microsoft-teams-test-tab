@@ -6,7 +6,7 @@ const { test } = require("node:test");
 const webpack = require("webpack");
 const config = require("../webpack.config");
 
-test("CSS-only changes version every styled page, including custom build directories", async () => {
+test("built pages share widget controls and versioned stylesheets in custom build directories", async (t) => {
   const directory = await mkdtemp(path.join(tmpdir(), "teams-test-tab-css-"));
   const stylesheet = path.join(directory, "app.css");
   const output = path.join(directory, "public", "custom");
@@ -51,6 +51,24 @@ test("CSS-only changes version every styled page, including custom build directo
     const initialName = await stylesheets();
     assert.equal(await readFile(path.join(output, initialName), "utf8"), initialCss);
     const initialHtml = await readFile(path.join(output, "index.html"), "utf8");
+
+    await t.test("navigation pages expose the main page's filter, API delay, and theme controls", async () => {
+      const toolbarPattern = /<section class="searchContainer"[^>]*>[\s\S]*?<\/section>/g;
+      const toolbars = initialHtml.match(toolbarPattern);
+      assert.equal(toolbars?.length, 1, "the main page has one widget toolbar");
+      const expected = toolbars[0].replace(/\s+/g, " ");
+      for (const page of ["page1.html", "page2.html"]) {
+        const html = await readFile(path.join(output, page), "utf8");
+        const actual = html.match(toolbarPattern);
+        assert.equal(actual?.length, 1, `${page} has one widget toolbar`);
+        assert.equal(actual[0].replace(/\s+/g, " "), expected, `${page} exposes the same controls`);
+        assert.equal(
+          html.match(/<script[^>]+src="([^"]+\.js)"/)[1],
+          initialHtml.match(/<script[^>]+src="([^"]+\.js)"/)[1],
+          `${page} loads the shared control handlers`
+        );
+      }
+    });
 
     const updatedCss = "body { color: midnightblue; }\n";
     await writeFile(stylesheet, updatedCss);

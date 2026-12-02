@@ -16,6 +16,30 @@
         <div id="errorMessage" class="error-message">Error</div>
       </div>
     </div>
+    <section class="searchContainer" aria-label="Widget controls">
+      <div class="toolbarField filterField">
+        <label for="searchInput">Filter widgets</label>
+        <input type="search" placeholder="Find an API or capability..." name="search" id="searchInput" aria-describedby="filterHint">
+        <small id="filterHint">Filter by API name or section title.</small>
+      </div>
+      <div class="toolbarField delayField">
+        <label for="apiDelayInput">API delay <span class="labelUnit">(seconds)</span></label>
+        <input type="number" id="apiDelayInput" name="apiDelay" min="0" max="2147483" step="any" value="0" required aria-describedby="delayHint">
+        <small id="delayHint">Wait before each widget call. Set to 0 to run immediately.</small>
+      </div>
+      <div class="toolbarField themeField">
+        <label for="themeSelect">Theme</label>
+        <div class="themeSelectControl">
+          <select id="themeSelect" name="theme" aria-describedby="themeHint">
+            <option value="teams">Automatic (Teams / OS)</option>
+            <option value="default">Light</option>
+            <option value="dark">Dark</option>
+            <option value="contrast">High contrast</option>
+          </select>
+        </div>
+        <small id="themeHint">Follow Teams or your device, or choose a theme.</small>
+      </div>
+    </section>
     <div class="moduleContainer">
       <div>
         <div class="sectionTitle">Re-navigation</div>
