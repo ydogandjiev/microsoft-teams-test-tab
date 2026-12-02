@@ -1885,6 +1885,26 @@ const initializeAppModules = () => {
   });
 
   addModule({
+    name: "meeting.stopSharingAppContentToStage",
+    initializedRequired: true,
+    hasOutput: true,
+    action: function (output) {
+      microsoftTeams.meeting.stopSharingAppContentToStage(
+        (
+          err: microsoftTeams.SdkError | null,
+          result: boolean | null
+        ) => {
+          if (err) {
+            output(err);
+            return;
+          }
+          output(result);
+        }
+      );
+    },
+  });
+
+  addModule({
     name: "meeting.getAppContentStageSharingState",
     initializedRequired: true,
     hasOutput: true,
